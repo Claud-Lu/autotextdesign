@@ -127,4 +127,4 @@ npm ci
 npm run build:monitoring
 ```
 
-部署使用已提交的 `app/static/vendor/` 文件，不需要在生产服务器安装 Node.js。SDK 使用 MIT 许可证，副本见 `app/static/vendor/HEALTHGUARD-LICENSE.txt`。
+部署使用已提交的 `app/static/vendor/` 文件，不需要在生产服务器安装 Node.js。上游仓库的许可证副本见 `app/static/vendor/HEALTHGUARD-LICENSE.txt`；发布包元数据声明为 MIT，上游仓库 LICENSE 为 Apache-2.0，两者均按实际来源保留记录。
