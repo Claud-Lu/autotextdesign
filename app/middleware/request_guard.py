@@ -15,6 +15,7 @@ from app.config import (
     RATE_LIMIT_REQUESTS_PER_WINDOW,
     RATE_LIMIT_WINDOW_SECONDS,
 )
+from app.telemetry import content_security_policy
 
 
 class RequestBodyTooLarge(Exception):
@@ -30,18 +31,13 @@ class RequestGuardMiddleware:
         (b"referrer-policy", b"strict-origin-when-cross-origin"),
         (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
         (b"cross-origin-opener-policy", b"same-origin"),
-        (
-            b"content-security-policy",
-            (
-                b"default-src 'self'; base-uri 'self'; object-src 'none'; "
-                b"frame-ancestors 'none'; "
-                b"script-src 'self' 'unsafe-inline' https://ops.chathappy.cn; "
-                b"style-src 'self' 'unsafe-inline'; "
-                b"font-src 'self' data: blob:; img-src 'self' data: blob:; "
-                b"connect-src 'self' https://ops.chathappy.cn"
-            ),
-        ),
     )
+
+    @classmethod
+    def _security_headers(cls) -> tuple:
+        return cls._SECURITY_HEADERS + (
+            (b"content-security-policy", content_security_policy().encode("ascii")),
+        )
 
     def __init__(self, app: Callable[..., Awaitable[None]]) -> None:
         self.app = app
@@ -96,7 +92,7 @@ class RequestGuardMiddleware:
                 existing = {key.lower() for key, _ in response_headers}
                 response_headers.extend(
                     (key, value)
-                    for key, value in self._SECURITY_HEADERS
+                    for key, value in self._security_headers()
                     if key not in existing
                 )
                 message["headers"] = response_headers
@@ -180,7 +176,7 @@ class RequestGuardMiddleware:
     ) -> None:
         response_headers = {
             key.decode("ascii"): value.decode("ascii")
-            for key, value in cls._SECURITY_HEADERS
+            for key, value in cls._security_headers()
         }
         response_headers.update(extra_headers or {})
         response = JSONResponse(

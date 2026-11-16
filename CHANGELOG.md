@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-11-16
+
+### Changed
+
+- Error monitoring and usage analytics now require independent, explicit deployment switches. Default installations do not load either SDK or send telemetry events; no operator analytics endpoint or project is selected in source.
+- Render only enabled telemetry scripts and restrict CSP to validated deployment origins. Invalid analytics settings fail closed. HTML and monitoring configuration are not cached; HTML requests no intermediary transformation.
+- Add a visible privacy/data-use section with effective monitoring status, data categories and the distinction between font content, telemetry and infrastructure access logs. Remove blanket claims that no server data is retained.
+
+### Verification
+
+- 29 Python tests cover defaults, independent switches, explicit consent by the deployer, invalid URLs, privacy wording, existing API behavior and image/font processing.
+- Physical device verification remains separate from desktop and narrow-viewport browser checks.
+
 ## [1.3.1] - 2026-11-16
 
 ### Added

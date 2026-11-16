@@ -39,7 +39,7 @@ async def test_health_and_security_headers(client: AsyncClient) -> None:
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert "content-security-policy" in response.headers
-    assert "https://ops.chathappy.cn" in response.headers["content-security-policy"]
+    assert "https://ops.chathappy.cn" not in response.headers["content-security-policy"]
     assert "access-control-allow-origin" not in response.headers
     assert app.version == APP_VERSION
 
@@ -97,7 +97,7 @@ async def test_generate_endpoint(client: AsyncClient, image_base64: str) -> None
 async def test_static_cache_control_headers(client: AsyncClient) -> None:
     html_response = await client.get("/")
     assert html_response.status_code == 200
-    assert html_response.headers["cache-control"] == "public, max-age=300, s-maxage=3600"
+    assert html_response.headers["cache-control"] == "private, no-store, no-transform"
 
     font_response = await client.get("/fonts/zhi-mang-xing-v1.woff2")
     assert font_response.status_code == 200

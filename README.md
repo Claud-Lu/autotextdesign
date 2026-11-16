@@ -101,6 +101,8 @@ pytest
 - 不需要注册或登录。
 - 服务端不保存上传图片、项目文件或生成字体。
 - 项目自动保存仅发生在用户自己的浏览器中。
+- 默认不加载错误监控或访问统计脚本；仅由部署者显式开启，并在页面“隐私与数据使用”区域显示当前状态和采集范围。
+- 可选诊断与统计数据会保存到部署者配置的系统中；服务器/CDN 的基础访问日志独立于应用的可选统计。部署者应按自己的实际服务说明保存期限和数据管理方式。
 
 ## 参与贡献
 
@@ -110,15 +112,28 @@ pytest
 
 [MIT](LICENSE) © Claud-Lu
 
-## 可选错误监控
+## 可选监控与访问统计
 
-HealthGuard Web SDK 0.4.0 以固定版本随站点自托管，默认关闭。配置 `HEALTHGUARD_APP_KEY` 后启用；它是浏览器采集项目标识，不是管理 Token。管理密码、会话 Token 不得写入浏览器配置或仓库。
+两项功能相互独立，公开源码和桌面版默认都不加载其脚本、不初始化 SDK、不发送其事件。只配置项目标识不会开启监控。真实服务地址、项目标识和凭据由部署环境提供，不写入公开源码。
 
-- `HEALTHGUARD_RELEASE`：产品版本，默认应用版本。
-- `HEALTHGUARD_BUILD_RELEASE`：部署的 Git 提交号，用于定位对应源码。
-- 浏览器只向本站 `/api/healthguard/events/batch` 上报；部署方须将这个精确路径代理到自己的 Collector `/api/events/batch`。只允许 POST，限制请求体，移除 Cookie、Authorization 和 Origin，保留其他路径现有路由；不要代理管理或登录接口。
-- `/api/monitoring-config.js` 返回公开采集配置并禁止缓存。缺少项目标识时不会初始化监控。
-- 自动记录浏览器异常、请求诊断与脱敏操作线索，并报告页面已捕获的处理失败；不附加上传图片、字形内容、项目 JSON 或输入文本。被浏览器隐藏的跨域错误堆栈仍不可还原。
+| 环境变量 | 默认值 / 用途 |
+| --- | --- |
+| `HEALTHGUARD_ENABLED` | `false`；仅显式设置 `true` 时允许开启 |
+| `HEALTHGUARD_APP_KEY` | 空；部署者自己的浏览器采集项目标识，不是管理 Token |
+| `HEALTHGUARD_RELEASE` | 应用版本 |
+| `HEALTHGUARD_BUILD_RELEASE` | 空；部署 Git 提交号 |
+| `OPS_ANALYTICS_ENABLED` | `false`；仅显式设置 `true` 时允许开启 |
+| `OPS_ANALYTICS_SCRIPT_URL` | 空；部署者选用的兼容运营 SDK 地址 |
+| `OPS_ANALYTICS_ENDPOINT` | 空；该 SDK 的事件接收地址 |
+| `OPS_ANALYTICS_PROJECT` | 空；部署者的统计项目标识 |
+
+访问统计必须同时配置开关、脚本地址、接收地址和项目标识，否则不加载。地址仅接受无账号密码、无查询参数的 HTTPS 地址或本站相对路径；无效配置按关闭处理。当前适配的统计 SDK 使用 `data-project`、`data-endpoint` 属性，部署者应核对所用服务的协议及来源权限。
+
+HealthGuard Web SDK 固定为 0.4.0 并随站点自托管。浏览器只向本站 `/api/healthguard/events/batch` 上报；部署方须将该精确路径代理到自己的 Collector `/api/events/batch`，仅允许 POST、限制请求体，并移除 Cookie、Authorization 和 Origin。不要代理管理或登录接口。
+
+`/api/monitoring-config.js` 仅返回公开采集配置，不返回管理密码或 Token；未开启时不返回项目标识。HTML 和配置禁止缓存，防止关闭功能后继续下发旧的开启状态。HTML 同时设置 `no-transform`，要求兼容的 CDN 不额外注入统计脚本；部署者仍须检查自身 CDN、网关和插件的配置。
+
+页面展示真实生效状态和各项功能的数据用途。监控包括浏览器异常、请求诊断、脱敏操作线索，以及页面已捕获的处理失败；访问统计包括访问、性能、操作事件及脚本错误。两者均不主动附加上传图片、字形内容、项目 JSON 或输入文本。跨域错误被浏览器隐藏的堆栈仍不可还原，点击事件不等于操作成功。
 
 重新构建监控资源（仅开发机需要 Node.js）：
 

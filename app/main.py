@@ -4,12 +4,14 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, Response
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Message, Receive, Scope, Send
 
 from app.api.routes import font, preprocess
 from app.config import APP_VERSION
 from app.middleware.request_guard import RequestGuardMiddleware
+from app.telemetry import telemetry_config, telemetry_head, telemetry_status
 
 # 创建 FastAPI 应用
 app = FastAPI(
@@ -31,10 +33,10 @@ async def health_check():
 # Public browser ingestion settings only; credentials remain deployment-side.
 @app.get("/api/monitoring-config.js", include_in_schema=False)
 async def monitoring_config():
-    app_key = os.environ.get("HEALTHGUARD_APP_KEY", "").strip()
+    settings = telemetry_config()
     config = {
-        "enabled": bool(app_key),
-        "appKey": app_key,
+        "enabled": settings["monitoring"],
+        "appKey": settings["app_key"],
         "endpoint": "/api/healthguard/events/batch",
         "release": os.environ.get("HEALTHGUARD_RELEASE", APP_VERSION),
         "buildRelease": os.environ.get("HEALTHGUARD_BUILD_RELEASE", ""),
@@ -95,4 +97,16 @@ class CachedStaticFiles(StaticFiles):
 BASE_DIR = Path(__file__).parent.parent
 static_dir = BASE_DIR / "app" / "static"
 static_dir.mkdir(exist_ok=True)
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/index.html", response_class=HTMLResponse, include_in_schema=False)
+async def home_page():
+    settings = telemetry_config()
+    html = (static_dir / "index.html").read_text(encoding="utf-8")
+    html = html.replace("<!-- deployment-telemetry -->", telemetry_head(settings))
+    html = html.replace("当前网站未启用错误监控或访问统计。", telemetry_status(settings))
+    return HTMLResponse(html, headers={"Cache-Control": "private, no-store, no-transform"})
+
+
 app.mount("/", CachedStaticFiles(directory=str(static_dir), html=True), name="static")
