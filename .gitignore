@@ -58,3 +58,8 @@ htmlcov/
 
 # Playwright/browser 测试临时产物
 .playwright-mcp/
+
+# Monitoring bundle build dependencies and private deployment configuration
+node_modules/
+.env
+.env.*

@@ -1,0 +1,13 @@
+{
+  "name": "autotextdesign-monitoring-build",
+  "private": true,
+  "scripts": {
+    "build:monitoring": "esbuild tools/healthguard-entry.js --bundle --format=iife --global-name=HealthGuardSDK --target=es2020 --minify --legal-comments=linked --outfile=app/static/vendor/healthguard-web-0.4.0.js"
+  },
+  "dependencies": {
+    "@health-guard/sdk-web": "0.4.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

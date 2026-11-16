@@ -1,7 +1,9 @@
 """FastAPI 主应用入口"""
+import json
+import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Message, Receive, Scope, Send
 
@@ -24,6 +26,24 @@ app.add_middleware(RequestGuardMiddleware)
 @app.get("/api/health")
 async def health_check():
     return {"status": "ok", "message": "服务运行正常"}
+
+
+# Public browser ingestion settings only; credentials remain deployment-side.
+@app.get("/api/monitoring-config.js", include_in_schema=False)
+async def monitoring_config():
+    app_key = os.environ.get("HEALTHGUARD_APP_KEY", "").strip()
+    config = {
+        "enabled": bool(app_key),
+        "appKey": app_key,
+        "endpoint": "/api/healthguard/events/batch",
+        "release": os.environ.get("HEALTHGUARD_RELEASE", APP_VERSION),
+        "buildRelease": os.environ.get("HEALTHGUARD_BUILD_RELEASE", ""),
+    }
+    return Response(
+        "window.fontMonitoringConfig = " + json.dumps(config, ensure_ascii=True) + ";",
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 # 注册路由（无状态 API）

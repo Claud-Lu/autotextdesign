@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-16
+
+### Added
+
+- Self-hosted HealthGuard Web SDK 0.4.0, pinned dependencies and a reproducible browser bundle build.
+- Deployment-only public ingestion configuration; monitoring remains disabled without a project key.
+- Automatic browser/HTTP diagnostics and explicit reporting for handled image preprocessing, preview, download, TTF/project import and local persistence failures. Uploaded images, glyph data and input text are not attached.
+- Monitoring failure does not interrupt editing. Same-origin ingestion can be forwarded to a separately deployed Collector without exposing its administration routes.
+
+### Verification
+
+- 22 Python tests and lint pass. Browser checks cover handled errors, SDK version, absence of uploaded content in captured events, download recovery and editing with an unavailable SDK.
+- Historical opaque script errors are not retroactively resolved by this integration. Physical Android and iOS verification remains separate.
+
 ## [1.3.0] - 2026-09-20
 
 ### Added

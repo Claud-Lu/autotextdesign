@@ -24,6 +24,9 @@
     <link rel="canonical" href="https://font.chathappy.cn/">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <script defer src="https://ops.chathappy.cn/sdk.js" data-project="autotextdesign"></script>
+    <script src="/api/monitoring-config.js"></script>
+    <script src="/vendor/healthguard-web-0.4.0.js"></script>
+    <script src="/monitoring-v1.js"></script>
     <script type="application/ld+json">
         {
             "@context": "https://schema.org",
@@ -959,7 +962,7 @@
     </section>
 
     <footer class="footer">
-        <p>书法字体制作器 — 由 <strong>谷子、小兽</strong> 研发 <span style="margin-left: 0.5rem; color: var(--color-muted); font-size: 0.875rem;">v1.3.0</span></p>
+        <p>书法字体制作器 — 由 <strong>谷子、小兽</strong> 研发 <span style="margin-left: 0.5rem; color: var(--color-muted); font-size: 0.875rem;">v1.3.1</span></p>
     </footer>
 
     <!-- About Modal -->
@@ -1207,6 +1210,7 @@
                 setSaveStatus('已自动保存于本机', 'is-saved');
             } catch (error) {
                 console.error('Project save failed:', error);
+                window.fontMonitoring?.capture(error, 'project-save');
                 setSaveStatus('自动保存失败，请导出项目备份', 'is-error');
             }
         }
@@ -1229,6 +1233,7 @@
                 }
             } catch (error) {
                 console.error('Project restore failed:', error);
+                window.fontMonitoring?.capture(error, 'project-restore');
                 setSaveStatus('本地自动保存不可用', 'is-error');
             }
         }
@@ -1322,6 +1327,7 @@
                     showToast(`项目已导入，共 ${glyphs.size} 个已收录字`, 'success');
                 } catch (error) {
                     console.error('Project import failed:', error);
+                    window.fontMonitoring?.capture(new Error('项目文件导入失败'), 'project-import');
                     showToast(error.message || '项目导入失败', 'error');
                 }
             };
@@ -1394,6 +1400,7 @@
                 showToast(`导入成功，共 ${result.glyphs?.length || 0} 个字`, 'success');
             } catch (error) {
                 console.error('TTF import failed:', error);
+                window.fontMonitoring?.capture(error, 'ttf-import');
                 showToast(error.message || '导入失败', 'error');
             }
         }
@@ -1440,6 +1447,7 @@
                 uploadImage(file)
                     .catch(error => {
                         console.error(`Upload failed for ${file.name}:`, error);
+                        window.fontMonitoring?.capture(error, 'image-preprocess');
                         uploadBatchFailures.push(file.name || '未命名文件');
                     })
                     .finally(() => {
@@ -1632,6 +1640,7 @@
                 fontStatus.textContent = `已收录 ${glyphs.size} 个字`;
             } catch (error) {
                 console.error('Preview failed:', error);
+                window.fontMonitoring?.capture(error, 'font-preview');
                 fontStatus.textContent = '预览生成失败，可稍后重试';
             } finally {
                 previewGenerating = false;
@@ -1683,6 +1692,7 @@
                 showToast('字体下载成功', 'success');
             } catch (error) {
                 console.error('Download failed:', error);
+                window.fontMonitoring?.capture(error, 'font-download');
                 showToast(error.message || '下载失败', 'error');
             }
         }

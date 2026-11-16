@@ -109,3 +109,22 @@ pytest
 ## 许可证
 
 [MIT](LICENSE) © Claud-Lu
+
+## 可选错误监控
+
+HealthGuard Web SDK 0.4.0 以固定版本随站点自托管，默认关闭。配置 `HEALTHGUARD_APP_KEY` 后启用；它是浏览器采集项目标识，不是管理 Token。管理密码、会话 Token 不得写入浏览器配置或仓库。
+
+- `HEALTHGUARD_RELEASE`：产品版本，默认应用版本。
+- `HEALTHGUARD_BUILD_RELEASE`：部署的 Git 提交号，用于定位对应源码。
+- 浏览器只向本站 `/api/healthguard/events/batch` 上报；部署方须将这个精确路径代理到自己的 Collector `/api/events/batch`。只允许 POST，限制请求体，移除 Cookie、Authorization 和 Origin，保留其他路径现有路由；不要代理管理或登录接口。
+- `/api/monitoring-config.js` 返回公开采集配置并禁止缓存。缺少项目标识时不会初始化监控。
+- 自动记录浏览器异常、请求诊断与脱敏操作线索，并报告页面已捕获的处理失败；不附加上传图片、字形内容、项目 JSON 或输入文本。被浏览器隐藏的跨域错误堆栈仍不可还原。
+
+重新构建监控资源（仅开发机需要 Node.js）：
+
+```bash
+npm ci
+npm run build:monitoring
+```
+
+部署使用已提交的 `app/static/vendor/` 文件，不需要在生产服务器安装 Node.js。SDK 使用 MIT 许可证，副本见 `app/static/vendor/HEALTHGUARD-LICENSE.txt`。
