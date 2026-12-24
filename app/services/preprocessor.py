@@ -79,8 +79,6 @@ def preprocess_single_char(
         detail = img_arr.astype(float) - bg
         return float(np.std(detail))
 
-    tex_score = texture_strength(arr, sigma=TEXTURE_BG_SIGMA)
-
     def bg_subtract_and_binarize(img_arr: np.ndarray) -> np.ndarray:
         # 先做小幅高斯模糊以减少高频噪点
         blurred = ndi.gaussian_filter(img_arr.astype(float), sigma=PRE_BLUR_SIGMA)
@@ -139,7 +137,7 @@ def preprocess_single_char(
 
     else:
         # 'auto'（默认）: 依据纹理强度选择 bg_subtract 路径或原始路径
-        if tex_score > TEXTURE_THRESHOLD:
+        if texture_strength(arr) > TEXTURE_THRESHOLD:
             binary = bg_subtract_and_binarize(arr)
         else:
             arr_blur = ndi.gaussian_filter(arr.astype(float), sigma=PRE_BLUR_SIGMA).astype(np.uint8)

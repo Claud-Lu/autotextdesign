@@ -961,7 +961,7 @@
                 <h3 id="privacy-heading" class="seo-subheading">隐私与数据使用</h3>
                 <p class="privacy-status">当前网站未启用错误监控或访问统计。</p>
                 <p><strong>字体内容：</strong>图片只用于当前请求的处理，服务器不保存上传图片、项目文件或生成的字体。制作进度自动保存在当前浏览器中。</p>
-                <p><strong>错误监控：</strong>启用时会记录错误信息、页面地址、浏览器与系统信息、匿名标识，以及最近的操作和请求诊断，用于排查故障。</p>
+                <p><strong>错误监控：</strong>启用时会记录错误信息、页面地址、浏览器与系统信息、匿名标识、上传和处理耗时，以及最近的操作和请求诊断，用于排查故障。</p>
                 <p><strong>访问统计：</strong>启用时会记录访问页面、来源、加载性能、匿名浏览器标识、操作事件及网页脚本错误，用于了解使用情况。点击次数不等于操作成功次数。</p>
                 <p>上述可选功能不主动附加输入文字、上传图片、字形数据或项目文件内容。诊断与统计记录保存在运营者配置的系统中。</p>
                 <p><strong>基础访问日志：</strong>提供网站服务的服务器或网络服务商可能记录访问时间、网络地址和请求路径等日志；这与上述可选功能的开关不同。</p>
@@ -971,7 +971,7 @@
     </section>
 
     <footer class="footer">
-        <p>书法字体制作器 — 由 <strong>谷子、小兽</strong> 研发 <span style="margin-left: 0.5rem; color: var(--color-muted); font-size: 0.875rem;">v1.3.2</span></p>
+        <p>书法字体制作器 — 由 <strong>谷子、小兽</strong> 研发 <span style="margin-left: 0.5rem; color: var(--color-muted); font-size: 0.875rem;">v1.3.3</span></p>
     </footer>
 
     <!-- About Modal -->
@@ -1001,13 +1001,13 @@
         </div>
     </div>
 
+    <script src="/upload-v1.js"></script>
     <script>
         const API_BASE = '/api';
         const PROJECT_SCHEMA_VERSION = 1;
         const PROJECT_DB_NAME = 'autotextdesign';
         const PROJECT_STORE_NAME = 'projects';
         const PROJECT_STORAGE_KEY = 'current';
-        const MAX_UPLOAD_CONCURRENCY = 3;
         const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
         const MAX_TTF_BYTES = 30 * 1024 * 1024;
         const MAX_PROJECT_BYTES = 100 * 1024 * 1024;
@@ -1027,7 +1027,7 @@
         let dbPromise = null;
 
         let uploadQueue = [];
-        let activeUploads = 0;
+        const activeUploads = new Set();
         let uploadBatchTotal = 0;
         let uploadBatchCompleted = 0;
         let uploadBatchFailures = [];
@@ -1442,25 +1442,28 @@
             }
 
             uploadBatchTotal += accepted.length;
-            uploadQueue.push(...accepted);
+            const strategy = document.getElementById('preprocessStrategy').value;
+            for (const file of accepted) {
+                uploadQueue.push({ file, strategy, phase: 'prepare', fraction: 0 });
+            }
             uploadProgress.hidden = false;
             updateUploadProgress();
             processUploadQueue();
         }
 
         function processUploadQueue() {
-            while (activeUploads < MAX_UPLOAD_CONCURRENCY && uploadQueue.length > 0) {
-                const file = uploadQueue.shift();
-                activeUploads++;
-
-                uploadImage(file)
+            while (uploadQueue.length && imageUpload.canStart(activeUploads, uploadQueue[0])) {
+                const job = uploadQueue.shift();
+                activeUploads.add(job);
+                updateUploadProgress();
+                uploadImage(job)
                     .catch(error => {
-                        console.error(`Upload failed for ${file.name}:`, error);
+                        console.error('Image upload failed', error);
                         window.fontMonitoring?.capture(error, 'image-preprocess');
-                        uploadBatchFailures.push(file.name || '未命名文件');
+                        uploadBatchFailures.push(job.file.name || '未命名文件');
                     })
                     .finally(() => {
-                        activeUploads--;
+                        activeUploads.delete(job);
                         uploadBatchCompleted++;
                         updateUploadProgress();
                         processUploadQueue();
@@ -1469,20 +1472,18 @@
             }
         }
 
-        async function uploadImage(file) {
-            const formData = new FormData();
-            formData.append('file', file);
-            formData.append('strategy', document.getElementById('preprocessStrategy').value);
-
-            const response = await fetch(`${API_BASE}/preprocess`, { method: 'POST', body: formData });
-            if (!response.ok) throw new Error(await readErrorDetail(response, '图片处理失败'));
-            const result = await response.json();
-            if (!isValidImageBase64(result.image_base64)) throw new Error('服务返回了无效图片');
+        async function uploadImage(job) {
+            const result = await imageUpload.send(`${API_BASE}/preprocess`, job, (phase, fraction) => {
+                job.phase = phase;
+                job.fraction = fraction;
+                updateUploadProgress();
+            });
+            if (!isValidImageBase64(result?.image_base64)) throw new Error('服务返回了无效图片');
 
             pending.push({
                 id: createPendingId(),
                 image_base64: result.image_base64,
-                default_label: charFromFilename(file.name),
+                default_label: charFromFilename(job.file.name),
             });
             updateUI();
             scheduleProjectSave();
@@ -1490,8 +1491,16 @@
 
         function updateUploadProgress() {
             const settled = Math.min(uploadBatchCompleted, uploadBatchTotal);
-            const percent = uploadBatchTotal > 0 ? Math.round((settled / uploadBatchTotal) * 100) : 0;
-            uploadProgressText.textContent = `正在处理 ${settled}/${uploadBatchTotal}`;
+            const jobs = Array.from(activeUploads);
+            const sending = jobs.find(job => job.phase === 'upload');
+            const retry = jobs.some(job => job.phase === 'retry');
+            const phase = retry ? '网络波动，正在重试'
+                : sending ? `上传中 ${Math.floor(sending.fraction * 100)}%`
+                : jobs.some(job => job.phase === 'processing') ? '正在处理字形' : '准备上传';
+            const partial = jobs.reduce((sum, job) => sum + job.fraction * 0.9, 0);
+            const percent = settled === uploadBatchTotal ? 100
+                : Math.min(99, Math.floor((settled + partial) / uploadBatchTotal * 100));
+            uploadProgressText.textContent = `${phase} · 已完成 ${settled}/${uploadBatchTotal}`;
             uploadFailureText.textContent = uploadBatchFailures.length > 0
                 ? `失败 ${uploadBatchFailures.length}`
                 : '';
@@ -1501,7 +1510,7 @@
         }
 
         function finishUploadBatchIfReady() {
-            if (!uploadBatchActive || activeUploads > 0 || uploadQueue.length > 0
+            if (!uploadBatchActive || activeUploads.size > 0 || uploadQueue.length > 0
                 || uploadBatchCompleted < uploadBatchTotal) {
                 return;
             }

@@ -53,7 +53,7 @@ def telemetry_head(config: dict) -> str:
         scripts.extend([
             '<script src="/api/monitoring-config.js"></script>',
             '<script src="/vendor/healthguard-web-0.4.0.js"></script>',
-            '<script src="/monitoring-v1.js"></script>',
+            '<script src="/monitoring-v1.js?v=1.3.3"></script>',
         ])
     if config["analytics"]:
         scripts.append(

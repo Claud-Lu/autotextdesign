@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-24
+
+### Changed
+
+- Send the original image bytes using optional lossless gzip when it saves at least 5%. Validate the stream and limit both packed and unpacked sizes. Preserve the original image format, resolution and orientation.
+- Serialize large uploads and slow connections, cap other batches at two, and retry transient failures once. Show transfer and processing stages and record separate timings when monitoring is enabled.
+- Skip unused texture analysis outside auto mode. Move PNG encoding into the bounded processing thread pool.
+
+### Verification
+
+- Synthetic grayscale, alpha, BMP, WebP and EXIF-rotated JPEG tests across all four strategies matched the previous pixel data, TrueType outlines and horizontal metrics. Browser tests covered desktop, narrow screens and throttled uploads.
+
 ## [1.3.2] - 2026-11-16
 
 ### Changed

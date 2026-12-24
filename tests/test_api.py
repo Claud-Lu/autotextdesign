@@ -186,3 +186,53 @@ async def test_rate_limit() -> None:
     assert response.status_code == 429
     assert response.headers["retry-after"]
     assert response.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize("strategy", ["original", "strong", "bgsub", "auto"])
+async def test_lossless_upload_matches_original(client, image_bytes, strategy):
+    import gzip
+
+    ordinary = await client.post(
+        "/api/preprocess",
+        files={"file": ("scan.png", image_bytes, "image/png")},
+        data={"strategy": strategy},
+    )
+    compressed = await client.post(
+        "/api/preprocess",
+        files={"file": ("scan.png", gzip.compress(image_bytes), "image/png")},
+        data={"strategy": strategy, "transport": "gzip"},
+    )
+    assert compressed.status_code == ordinary.status_code == 200
+    assert compressed.json() == ordinary.json()
+    for response in (ordinary, compressed):
+        assert "process;dur=" in response.headers["server-timing"]
+        assert "queue;dur=" in response.headers["server-timing"]
+
+
+async def test_upload_rejects_invalid_or_oversized_streams(client, image_bytes, monkeypatch):
+    import gzip
+
+    from app.api.routes import preprocess
+
+    monkeypatch.setattr(preprocess, "MAX_IMAGE_UPLOAD_BYTES", 2048)
+    packed = gzip.compress(image_bytes)
+    for body, expected in (
+        (image_bytes, 400),
+        (packed[:-1], 400),
+        (packed + b"extra", 400),
+        (packed + packed, 400),
+        (packed[:-6] + b"broken", 400),
+        (gzip.compress(bytes(2049)), 413),
+    ):
+        result = await client.post(
+            "/api/preprocess",
+            files={"file": ("scan.png", body, "image/png")},
+            data={"transport": "gzip"},
+        )
+        assert result.status_code == expected
+    invalid = await client.post(
+        "/api/preprocess",
+        files={"file": ("scan.png", image_bytes, "image/png")},
+        data={"transport": "unknown"},
+    )
+    assert invalid.status_code == 400

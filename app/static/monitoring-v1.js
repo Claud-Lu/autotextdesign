@@ -17,6 +17,16 @@
                 try { client.captureException(error, { component: 'font-maker', phase }); }
                 catch { /* Monitoring must never interrupt editing or saving. */ }
             },
+            uploadTiming(metrics) {
+                try {
+                    client.addBreadcrumb({ type: 'manual', message: 'image.transfer', data: metrics });
+                    for (const key of ['upload', 'queue', 'process']) {
+                        if (Number.isFinite(metrics[key])) {
+                            client.capturePerformance({ name: 'image.' + key + '.ms', value: metrics[key] });
+                        }
+                    }
+                } catch { /* Timing is optional. */ }
+            },
             flush() { return client.flush(); },
         };
         window.addEventListener('pagehide', () => { void client.flush(); });
