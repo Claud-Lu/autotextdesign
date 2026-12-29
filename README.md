@@ -137,7 +137,9 @@ pytest
 
 访问统计必须同时配置开关、脚本地址、接收地址和项目标识，否则不加载。地址仅接受无账号密码、无查询参数的 HTTPS 地址或本站相对路径；无效配置按关闭处理。当前适配的统计 SDK 使用 `data-project`、`data-endpoint` 属性，部署者应核对所用服务的协议及来源权限。
 
-HealthGuard Web SDK 固定为 0.4.0 并随站点自托管。浏览器只向本站 `/api/healthguard/events/batch` 上报；部署方须将该精确路径代理到自己的 Collector `/api/events/batch`，仅允许 POST、限制请求体，并移除 Cookie、Authorization 和 Origin。不要代理管理或登录接口。
+HealthGuard Web SDK 固定为 0.4.0 并随站点自托管。当前页面只使用 `createHealthGuardClient`。`tools/healthguard-entry.js` 只导出这个函数，因此生成的脚本与包含 Vue 错误处理器等其他导出的同版本构建可以不同。核验时使用仓库锁定的依赖执行 `npm run build:monitoring`，将生成的 `app/static/vendor/healthguard-web-0.4.0.js` 与本站发布文件比较。
+
+浏览器只向本站 `/api/healthguard/events/batch` 上报；部署方须将该精确路径代理到自己的 Collector `/api/events/batch`，仅允许 POST、限制请求体，并移除 Cookie、Authorization 和 Origin。不要代理管理或登录接口。
 
 `/api/monitoring-config.js` 仅返回公开采集配置，不返回管理密码或 Token；未开启时不返回项目标识。HTML 和配置禁止缓存，防止关闭功能后继续下发旧的开启状态。HTML 同时设置 `no-transform`，要求兼容的 CDN 不额外注入统计脚本；部署者仍须检查自身 CDN、网关和插件的配置。
 

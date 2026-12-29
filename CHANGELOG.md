@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Documentation
+
+- Document the single export used by the self-hosted HealthGuard script and how to verify its build.
+
 ## [1.3.3] - 2026-12-24
 
 ### Changed
