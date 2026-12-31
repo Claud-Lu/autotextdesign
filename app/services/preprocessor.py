@@ -20,6 +20,30 @@ from app.config import (
     TEXTURE_BG_SIGMA,
     TEXTURE_THRESHOLD,
 )
+from app.services.contour_fitter import smooth_contour
+
+
+def _recover_strokes(ink: Image.Image) -> np.ndarray:
+    """Recover coherent strokes lost to opening, using the pre-autocontrast intensities."""
+    pixels = np.asarray(ink)
+    # Require separation from the paper even when Otsu would stretch 1 level of noise.
+    background = int(np.argmax(ink.histogram()))
+    threshold = max(background + 5, int(filters.threshold_otsu(pixels)))
+    mask = pixels > threshold
+    if not mask.any() or mask.mean() > 0.2:
+        raise ValueError("未检测到有效墨迹")
+
+    # A diagonal one-pixel line is connected. Reject isolated specks and noisy scans
+    # before computing component slices. Keep the original mask at this stage.
+    labels, count = ndi.label(mask, structure=np.ones((3, 3), dtype=bool))
+    if count > 2048:
+        raise ValueError("未检测到有效墨迹")
+    min_span = max(12, min(mask.shape) // 30)
+    keep = np.zeros(count + 1, dtype=bool)
+    for index, (rows, cols) in enumerate(ndi.find_objects(labels), 1):
+        span = max(rows.stop - rows.start, cols.stop - cols.start)
+        keep[index] = span >= min_span
+    return keep[labels]
 
 
 def preprocess_single_char(
@@ -55,6 +79,15 @@ def preprocess_single_char(
     except Exception as exc:
         raise ValueError("图片文件损坏或无法读取") from exc
 
+    # Some transparent PNGs store both the background and the ink as black.
+    alpha = None
+    if "A" in image.getbands() or "transparency" in image.info:
+        alpha = image.convert("RGBA").getchannel("A")
+        if not alpha.getbbox():
+            raise ValueError("未检测到有效墨迹")
+        if alpha.getextrema()[0] == 255:
+            alpha = None
+
     # 转换为灰度图
     if image.mode != "L":
         image = image.convert("L")
@@ -65,6 +98,8 @@ def preprocess_single_char(
     if arr.mean() > 128:  # 背景亮，需要反转
         image = ImageOps.invert(image)
         arr = np.array(image)
+
+    original_ink = image
 
     # Autocontrast 增强对比度
     image = ImageOps.autocontrast(image, cutoff=1)
@@ -150,6 +185,13 @@ def preprocess_single_char(
             cleaned = morphology.remove_small_holes(cleaned, max_size=min_size - 1)
             binary = cleaned
 
+    # Respect explicit background subtraction and strong denoising.
+    recovered = strategy in {"original", "auto"} and not binary.any()
+    if recovered:
+        # Only a predominantly transparent background can act as an ink mask.
+        use_alpha = alpha is not None and alpha.histogram()[0] > 0.8 * arr.size
+        binary = _recover_strokes(alpha if use_alpha else original_ink)
+
     # 找墨迹 bbox
     rows = np.any(binary, axis=1)
     cols = np.any(binary, axis=0)
@@ -193,6 +235,17 @@ def preprocess_single_char(
     padded_uint8 = (padded * 255).astype(np.uint8)
     image = Image.fromarray(padded_uint8, mode="L")
     image = image.resize((GLYPH_SIZE, GLYPH_SIZE), Image.Resampling.LANCZOS)
+
+    # A very long hairline may disappear on the 1024 px grid or during TTF smoothing.
+    # Only in that case project its centreline and give it a one-pixel margin.
+    if recovered and not smooth_contour(np.asarray(image) >= 128).any():
+        ys, xs = np.nonzero(padded)
+        raster = np.zeros((GLYPH_SIZE, GLYPH_SIZE), dtype=bool)
+        raster[ys * GLYPH_SIZE // size, xs * GLYPH_SIZE // size] = True
+        raster = ndi.binary_dilation(raster, structure=morphology.disk(1))
+        if not smooth_contour(raster).any():
+            raise ValueError("未检测到有效墨迹")
+        image = Image.fromarray(raster.astype(np.uint8) * 255)
 
     # 反转回来（背景白，墨迹黑）
     image = ImageOps.invert(image)

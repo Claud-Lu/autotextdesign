@@ -71,6 +71,7 @@ const imageUpload = (() => {
                 const temporary = [0, 408, 502, 504, 524].includes(xhr.status);
                 const fallback = temporary ? '图片传输超时或网络中断' : '图片处理失败';
                 const error = new Error(xhr.response?.detail || fallback);
+                error.status = xhr.status;
                 error.retryable = temporary;
                 reject(error);
             };
@@ -101,5 +102,32 @@ const imageUpload = (() => {
         }
     }
 
-    return { canStart, send, pack };
+    // Show only known messages. Keep file names out of the request and telemetry.
+    function failureHelp(error, strategy) {
+        if (error.message === '未检测到有效墨迹') {
+            const gentle = ['strong', 'bgsub'].includes(strategy);
+            return {
+                reason: '未检测到有效墨迹',
+                tip: gentle ? '去噪可能滤掉了细笔画，可改用扫描稿模式重试。也可以裁去大块留白后换图。'
+                    : '请裁去多余留白、加深笔画后换图。也可以切换上方的处理模式再重试。',
+                retry: true,
+                strategy: gentle ? 'original' : undefined
+            };
+        }
+        if (error.status === 413 || error.message?.includes('像素过大')) {
+            return { reason: '图片过大', tip: '请裁剪到 2500 万像素以内，文件不超过 10 MB。', retry: false };
+        }
+        if (error.status === 415 || ['上传图片为空', '无法识别图片格式', '图片文件损坏或无法读取'].includes(error.message)) {
+            return { reason: '图片无法读取', tip: '请检查图片是否完整，或另存为 PNG、JPG、WebP 或 BMP。', retry: false };
+        }
+        if (error.retryable) {
+            return { reason: '网络中断或超时', tip: '请检查网络后重试。', retry: true };
+        }
+        if (error.status === 429) {
+            return { reason: '请求过于频繁', tip: '请稍等一分钟再重试。', retry: true };
+        }
+        return { reason: '图片处理失败', tip: '请稍后重试，或换一张清晰的单字图片。', retry: true };
+    }
+
+    return { canStart, send, pack, failureHelp };
 })();

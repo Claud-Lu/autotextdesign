@@ -65,3 +65,17 @@ test('one retry for a timeout, no retries for bad artwork or rate limits', async
         assert.equal(sent,expected);
     }
 });
+
+test('missing ink has specific help and a gentler retry after strong denoising', () => {
+    const {failureHelp} = uploader();
+    const error = new Error('未检测到有效墨迹');
+    const help = failureHelp(error, 'strong');
+    assert.match(help.reason, /墨迹/);
+    assert.match(help.tip, /裁|对比度/);
+    assert.equal(help.strategy, 'original');
+    assert.equal(failureHelp(error, 'original').strategy, undefined);
+    assert.equal(failureHelp({status: 413}).retry, false);
+    assert.equal(failureHelp({status: 415}).retry, false);
+    assert.equal(failureHelp({retryable: true}).retry, true);
+    assert.doesNotMatch(failureHelp(new Error('PRIVATE')).reason, /PRIVATE/);
+});

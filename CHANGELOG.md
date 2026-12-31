@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.3.4] - 2026-12-31
+
+### Fixed
+
+- Recover continuous fine strokes from clean scans and automatic mode when standard denoising finds no ink. Check that recovered hairlines survive the smoothing used for font export.
+- Keep per-file failure details and recovery actions visible after the upload finishes. Retry individual images or replace them without re-uploading successful files.
+
 ### Documentation
 
 - Document the single export used by the self-hosted HealthGuard script and how to verify its build.
