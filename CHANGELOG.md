@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-31
+
+### Fixed
+
+- Recover broad strokes on transparent backgrounds when grayscale processing yields no ink. Keep holes and margins intact.
+- Recover connected hairlines on flat paper if strong denoising or background subtraction removes every stroke. Existing successful results retain their original processing path.
+
 ## [1.3.4] - 2026-12-31
 
 ### Fixed

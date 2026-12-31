@@ -23,14 +23,19 @@ from app.config import (
 from app.services.contour_fitter import smooth_contour
 
 
-def _recover_strokes(ink: Image.Image) -> np.ndarray:
+def _recover_strokes(ink: Image.Image, *, alpha_mask: bool = False) -> np.ndarray:
     """Recover coherent strokes lost to opening, using the pre-autocontrast intensities."""
     pixels = np.asarray(ink)
     # Require separation from the paper even when Otsu would stretch 1 level of noise.
-    background = int(np.argmax(ink.histogram()))
+    background = 0 if alpha_mask else int(np.argmax(ink.histogram()))
     threshold = max(background + 5, int(filters.threshold_otsu(pixels)))
     mask = pixels > threshold
-    if not mask.any() or mask.mean() > 0.2:
+    # A transparent margin distinguishes broad strokes from an opaque paper layer.
+    if alpha_mask and mask.mean() > 0.2:
+        border = np.concatenate((mask[0], mask[-1], mask[:, 0], mask[:, -1]))
+        if border.mean() > 0.1:
+            raise ValueError("未检测到有效墨迹")
+    if not mask.any() or mask.mean() > (0.8 if alpha_mask else 0.2):
         raise ValueError("未检测到有效墨迹")
 
     # A diagonal one-pixel line is connected. Reject isolated specks and noisy scans
@@ -185,12 +190,22 @@ def preprocess_single_char(
             cleaned = morphology.remove_small_holes(cleaned, max_size=min_size - 1)
             binary = cleaned
 
-    # Respect explicit background subtraction and strong denoising.
-    recovered = strategy in {"original", "auto"} and not binary.any()
+    # Preserve every successful result. Explicit denoising may erase even a
+    # continuous stroke on flat paper, but must not bring back paper texture.
+    recovered = not binary.any()
     if recovered:
-        # Only a predominantly transparent background can act as an ink mask.
-        use_alpha = alpha is not None and alpha.histogram()[0] > 0.8 * arr.size
-        binary = _recover_strokes(alpha if use_alpha else original_ink)
+        transparent = alpha.histogram()[0] / arr.size if alpha is not None else 0
+        if transparent > 0.8:
+            binary = _recover_strokes(alpha, alpha_mask=True)
+        else:
+            if strategy in {"original", "auto"} or max(original_ink.histogram()) >= 0.8 * arr.size:
+                try:
+                    binary = _recover_strokes(original_ink)
+                except ValueError:
+                    if transparent < 0.2:
+                        raise
+            if not binary.any() and transparent >= 0.2:
+                binary = _recover_strokes(alpha, alpha_mask=True)
 
     # 找墨迹 bbox
     rows = np.any(binary, axis=1)

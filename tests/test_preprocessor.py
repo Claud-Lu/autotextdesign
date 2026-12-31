@@ -109,3 +109,47 @@ def test_recovered_stroke_exports_as_nonempty_font(size, width):
         name = font.getBestCmap()[ord("一")]
         assert font["glyf"][name].numberOfContours > 0
         assert font["hmtx"][name][0] > 0
+
+
+@pytest.mark.parametrize("strategy", ["auto", "original", "strong", "bgsub"])
+@pytest.mark.parametrize("color", [0, 255])
+def test_broad_alpha_strokes_keep_counters_and_spacing(strategy, color):
+    pixels = np.zeros((192, 192, 4), dtype=np.uint8)
+    pixels[:, :, :3] = color
+    pixels[24:168, 24:168, 3] = 255
+    pixels[60:132, 60:132, 3] = 0
+    result = np.asarray(preprocess_single_char(_png(Image.fromarray(pixels)), strategy))
+    assert result[512, 512] == 255
+    assert result[512, 200] == 0
+    assert result[512, 824] == 0
+    assert result[10, 10] == 255
+
+
+@pytest.mark.parametrize("strategy", ["strong", "bgsub"])
+def test_denoising_recovers_clean_hairlines_only_when_empty(strategy):
+    pixels = np.full((192, 192), 255, dtype=np.uint8)
+    pixels[60, 24:168] = 0
+    pixels[130, 24:168] = 0
+    result = np.asarray(preprocess_single_char(_png(Image.fromarray(pixels)), strategy))
+    assert (result[:450, 512] < 128).any()
+    assert (result[574:, 512] < 128).any()
+    assert result[512, 512] == 255
+
+
+@pytest.mark.parametrize("strategy", ["auto", "original", "strong", "bgsub"])
+def test_no_recovery_for_empty_or_uniform_translucent_images(strategy):
+    for opacity in (0, 140, 255):
+        image = Image.new("RGBA", (128, 128), (0, 0, 0, opacity))
+        with pytest.raises(ValueError, match="未检测到有效墨迹"):
+            preprocess_single_char(_png(image), strategy)
+
+
+def test_partial_transparency_preserves_existing_grayscale_recovery():
+    ink = np.full((192, 192), 255, dtype=np.uint8)
+    ink[96, 20:172] = 0
+    gray = Image.fromarray(ink)
+    layered = gray.convert("RGBA")
+    layered.putalpha(Image.fromarray(np.pad(np.full((144, 168), 255, dtype=np.uint8),
+                                           ((24, 24), (12, 12)))))
+    expected = preprocess_single_char(_png(gray)).tobytes()
+    assert expected == preprocess_single_char(_png(layered)).tobytes()
