@@ -142,7 +142,9 @@ pytest
 | 环境变量 | 默认值 / 用途 |
 | --- | --- |
 | `HEALTHGUARD_ENABLED` | `false`；仅显式设置 `true` 时允许开启 |
-| `HEALTHGUARD_APP_KEY` | 空；部署者自己的浏览器采集项目标识，不是管理 Token |
+| `HEALTHGUARD_APP_KEY` | 空；仅服务器使用的项目标识 |
+| `HEALTHGUARD_SITE_ORIGIN` | 空；本站精准 HTTPS 来源（含非默认端口，不带路径或尾斜线） |
+| `HEALTHGUARD_COLLECTOR_PORT` | 空；服务器回环地址上接收服务的端口 |
 | `HEALTHGUARD_RELEASE` | 应用版本 |
 | `HEALTHGUARD_BUILD_RELEASE` | 空；部署 Git 提交号 |
 | `OPS_ANALYTICS_ENABLED` | `false`；仅显式设置 `true` 时允许开启 |
@@ -154,9 +156,11 @@ pytest
 
 HealthGuard Web SDK 固定为 0.4.0 并随站点自托管。当前页面只使用 `createHealthGuardClient`。`tools/healthguard-entry.js` 只导出这个函数，因此生成的脚本与包含 Vue 错误处理器等其他导出的同版本构建可以不同。核验时使用仓库锁定的依赖执行 `npm run build:monitoring`，将生成的 `app/static/vendor/healthguard-web-0.4.0.js` 与本站发布文件比较。
 
-浏览器只向本站 `/api/healthguard/events/batch` 上报；部署方须将该精确路径代理到自己的 Collector `/api/events/batch`，仅允许 POST、限制请求体，并移除 Cookie、Authorization 和 Origin。不要代理管理或登录接口。
+监控开关、项目标识、站点来源和端口须全部配置才会启用。浏览器只向本站 `/api/healthguard/events/batch` 提交事件。反向代理须将这个路径交给本应用，升级时移除原有直连 Collector 的代理规则。仅信任已知前置代理，覆盖转发地址头，限制请求体、总速率和并发。多进程部署须在网关统一限流。
 
-`/api/monitoring-config.js` 仅返回公开采集配置，不返回管理密码或 Token；未开启时不返回项目标识。HTML 和配置禁止缓存，防止关闭功能后继续下发旧的开启状态。HTML 同时设置 `no-transform`，要求兼容的 CDN 不额外注入统计脚本；部署者仍须检查自身 CDN、网关和插件的配置。
+应用仅接受与本站来源、主机匹配的 JSON 请求，按客户端 IP 每分钟最多 30 批，每批最多 50 条、1 MiB。应用统一写入项目标识，只向本机回环端口的 `/api/events/batch` 转发，不转发浏览器凭据。来源检查可限制跨站浏览器请求，无法证明请求来自真人。请勿公开接收端口。
+
+`/api/monitoring-config.js` 只返回开关、同源路径和版本信息。HTML 和配置禁止缓存，防止关闭功能后继续下发旧的开启状态。HTML 同时设置 `no-transform`，要求兼容的 CDN 不额外注入统计脚本；部署者仍须检查自身 CDN、网关和插件的配置。
 
 页面展示真实生效状态和各项功能的数据用途。监控包括浏览器异常、请求诊断、脱敏操作线索，以及页面已捕获的处理失败；访问统计包括访问、性能、操作事件及脚本错误。两者均不主动附加上传图片、字形内容、项目 JSON 或输入文本。跨域错误被浏览器隐藏的堆栈仍不可还原，点击事件不等于操作成功。
 

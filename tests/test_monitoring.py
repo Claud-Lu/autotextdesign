@@ -9,6 +9,8 @@ def client(monkeypatch):
     for key in ('HEALTHGUARD_ENABLED', 'HEALTHGUARD_APP_KEY', 'OPS_ANALYTICS_ENABLED',
                 'OPS_ANALYTICS_SCRIPT_URL', 'OPS_ANALYTICS_ENDPOINT', 'OPS_ANALYTICS_PROJECT'):
         monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("HEALTHGUARD_SITE_ORIGIN", "https://site.example.test")
+    monkeypatch.setenv("HEALTHGUARD_COLLECTOR_PORT", "9999")
     return TestClient(app)
 
 
@@ -40,7 +42,8 @@ def test_monitoring_requires_explicit_switch_and_exposes_only_public_config(clie
     monkeypatch.setenv('HEALTHGUARD_ADMIN_PASSWORD', 'never-expose-admin-password')
     response = client.get('/api/monitoring-config.js')
     assert '"enabled": true' in response.text
-    assert 'web_test_project' in response.text
+    assert 'web_test_project' not in response.text
+    assert 'appKey' not in response.text
     assert 'never-expose-admin-password' not in response.text
     html = client.get('/').text
     assert html.index('healthguard-web-0.4.0.js') < html.index('async function init()')

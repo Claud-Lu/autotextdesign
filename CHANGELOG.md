@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.3.7] - 2027-01-01
+
+### Changed
+
+- Keep the optional monitoring project key on the server. Validate site origin and cap batch size and request rate before forwarding Web events.
+- Operators must configure the site origin and local collector port and route ingestion through the application. Monitoring remains off by default.
+
 ## [1.3.6] - 2027-01-01
 
 ### Added

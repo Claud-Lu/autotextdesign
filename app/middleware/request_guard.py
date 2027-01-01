@@ -15,7 +15,7 @@ from app.config import (
     RATE_LIMIT_REQUESTS_PER_WINDOW,
     RATE_LIMIT_WINDOW_SECONDS,
 )
-from app.telemetry import content_security_policy
+from app.telemetry import BATCH_PATH, content_security_policy
 
 
 class RequestBodyTooLarge(Exception):
@@ -111,7 +111,12 @@ class RequestGuardMiddleware:
     ) -> bool:
         now = time.monotonic()
         cutoff = now - RATE_LIMIT_WINDOW_SECONDS
-        client_key = f"{self._client_key(scope, headers)}:{path}"
+        if path.rstrip("/") == BATCH_PATH:
+            # ASGI peer resolved by a trusted proxy, never a raw client-supplied IP header.
+            path = BATCH_PATH
+            client_key = f"{self._client_key(scope, {})}:{path}"
+        else:
+            client_key = f"{self._client_key(scope, headers)}:{path}"
         timestamps = self._requests[client_key]
         request_limit = self._request_limit(path)
 
@@ -128,6 +133,8 @@ class RequestGuardMiddleware:
 
     @staticmethod
     def _request_limit(path: str) -> int:
+        if path == BATCH_PATH:
+            return 30
         if path.rstrip("/") == "/api/ink-samples":
             return 6
         if path == "/api/preprocess":

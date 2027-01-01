@@ -12,10 +12,10 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import Message, Receive, Scope, Send
 
 from app import feedback
-from app.api.routes import font, preprocess
+from app.api.routes import font, monitoring, preprocess
 from app.config import APP_VERSION
 from app.middleware.request_guard import RequestGuardMiddleware
-from app.telemetry import telemetry_config, telemetry_head, telemetry_status
+from app.telemetry import BATCH_PATH, telemetry_config, telemetry_head, telemetry_status
 
 
 @asynccontextmanager
@@ -54,8 +54,7 @@ async def monitoring_config():
     settings = telemetry_config()
     config = {
         "enabled": settings["monitoring"],
-        "appKey": settings["app_key"],
-        "endpoint": "/api/healthguard/events/batch",
+        "endpoint": BATCH_PATH,
         "release": os.environ.get("HEALTHGUARD_RELEASE", APP_VERSION),
         "buildRelease": os.environ.get("HEALTHGUARD_BUILD_RELEASE", ""),
     }
@@ -67,6 +66,7 @@ async def monitoring_config():
 
 
 # 注册路由（无状态 API）
+app.include_router(monitoring.router)
 app.include_router(preprocess.router)
 app.include_router(font.router)
 

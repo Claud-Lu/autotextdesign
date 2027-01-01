@@ -5,6 +5,8 @@ import re
 from html import escape
 from urllib.parse import urlsplit
 
+BATCH_PATH = "/api/healthguard/events/batch"
+
 
 def _enabled(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() == "true"
@@ -31,7 +33,16 @@ def _safe_url(value: str) -> str:
 
 def telemetry_config() -> dict:
     key = os.environ.get("HEALTHGUARD_APP_KEY", "").strip()
-    monitoring = _enabled("HEALTHGUARD_ENABLED") and bool(re.fullmatch(r"web_[a-zA-Z0-9_-]+", key))
+    origin = _safe_url(os.getenv("HEALTHGUARD_SITE_ORIGIN", "").strip())
+    port = os.getenv("HEALTHGUARD_COLLECTOR_PORT", "")
+    monitoring = (
+        _enabled("HEALTHGUARD_ENABLED")
+        and bool(re.fullmatch(r"web_[a-zA-Z0-9_-]+", key))
+        and origin.startswith("https://")
+        and not urlsplit(origin).path
+        and bool(re.fullmatch("[0-9]{1,5}", port))
+        and 0 < int(port) <= 65535
+    )
     script = _safe_url(os.environ.get("OPS_ANALYTICS_SCRIPT_URL", "").strip())
     endpoint = _safe_url(os.environ.get("OPS_ANALYTICS_ENDPOINT", "").strip())
     project = os.environ.get("OPS_ANALYTICS_PROJECT", "").strip()
@@ -39,6 +50,8 @@ def telemetry_config() -> dict:
                  and bool(re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", project)))
     return {
         "monitoring": monitoring,
+        "origin": origin if monitoring else "",
+        "collector_port": int(port) if monitoring else 0,
         "app_key": key if monitoring else "",
         "analytics": analytics,
         "script": script if analytics else "",
@@ -53,7 +66,7 @@ def telemetry_head(config: dict) -> str:
         scripts.extend([
             '<script src="/api/monitoring-config.js"></script>',
             '<script src="/vendor/healthguard-web-0.4.0.js"></script>',
-            '<script src="/monitoring-v1.js?v=1.3.3"></script>',
+            '<script src="/monitoring-v1.js?v=1.3.7"></script>',
         ])
     if config["analytics"]:
         scripts.append(

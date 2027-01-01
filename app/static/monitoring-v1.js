@@ -1,9 +1,22 @@
 (() => {
     const config = window.fontMonitoringConfig;
-    if (!config?.enabled || !config.appKey || !window.HealthGuardSDK) return;
+    if (!config?.enabled || !window.HealthGuardSDK) return;
     try {
         const client = window.HealthGuardSDK.createHealthGuardClient({
-            appKey: config.appKey,
+            // The SDK uses a local label. The server assigns the real project.
+            appKey: 'local',
+            async transport(batch, endpoint) {
+                const events = batch.events.map(({ appKey, ...event }) => event);
+                const body = JSON.stringify({ events });
+                const response = await fetch(endpoint, {
+                    method: 'POST', credentials: 'omit', mode: 'same-origin', redirect: 'error',
+                    headers: { 'Content-Type': 'application/json' }, body,
+                    keepalive: new TextEncoder().encode(body).byteLength <= 60000,
+                });
+                if (!response.ok || (await response.json()).accepted !== events.length) {
+                    throw new Error('Monitoring delivery failed');
+                }
+            },
             endpoint: new URL(config.endpoint, location.origin).href,
             release: config.release,
             buildRelease: config.buildRelease || undefined,
