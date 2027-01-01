@@ -145,6 +145,7 @@ pytest
 | `HEALTHGUARD_APP_KEY` | 空；仅服务器使用的项目标识 |
 | `HEALTHGUARD_SITE_ORIGIN` | 空；本站精准 HTTPS 来源（含非默认端口，不带路径或尾斜线） |
 | `HEALTHGUARD_COLLECTOR_PORT` | 空；服务器回环地址上接收服务的端口 |
+| `HEALTHGUARD_INGEST_KEY` | 默认不设置；受保护项目使用的独立上报密钥，仅保存在服务器，32 字节随机数编码为 64 位小写十六进制文本 |
 | `HEALTHGUARD_RELEASE` | 应用版本 |
 | `HEALTHGUARD_BUILD_RELEASE` | 空；部署 Git 提交号 |
 | `OPS_ANALYTICS_ENABLED` | `false`；仅显式设置 `true` 时允许开启 |
@@ -157,6 +158,8 @@ pytest
 HealthGuard Web SDK 固定为 0.4.0 并随站点自托管。当前页面只使用 `createHealthGuardClient`。`tools/healthguard-entry.js` 只导出这个函数，因此生成的脚本与包含 Vue 错误处理器等其他导出的同版本构建可以不同。核验时使用仓库锁定的依赖执行 `npm run build:monitoring`，将生成的 `app/static/vendor/healthguard-web-0.4.0.js` 与本站发布文件比较。
 
 监控开关、项目标识、站点来源和端口须全部配置才会启用。浏览器只向本站 `/api/healthguard/events/batch` 提交事件。反向代理须将这个路径交给本应用，升级时移除原有直连 Collector 的代理规则。仅信任已知前置代理，覆盖转发地址头，限制请求体、总速率和并发。多进程部署须在网关统一限流。
+
+如接收端支持按项目验证，先在本站服务器配置上报密钥，再给接收端配置该文本的 SHA-256 摘要，保持原有项目标识不变。禁止将上报密钥写入前端、日志或代码仓库。
 
 应用仅接受与本站来源、主机匹配的 JSON 请求，按客户端 IP 每分钟最多 30 批，每批最多 50 条、1 MiB。应用统一写入项目标识，只向本机回环端口的 `/api/events/batch` 转发，不转发浏览器凭据。来源检查可限制跨站浏览器请求，无法证明请求来自真人。请勿公开接收端口。
 

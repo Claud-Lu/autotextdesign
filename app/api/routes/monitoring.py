@@ -1,6 +1,8 @@
 """Same-origin Web SDK relay. Only the server supplies the project identity."""
 
 import json
+import os
+import re
 from http.client import HTTPConnection
 from http.client import HTTPException as ProtocolError
 from urllib.parse import urlsplit
@@ -67,7 +69,13 @@ def _deliver(port: int, payload: bytes, count: int) -> None:
     # No user-selected destination, proxy environment, redirects or forwarded headers.
     conn = HTTPConnection("127.0.0.1", port, timeout=3)
     try:
-        conn.request("POST", "/api/events/batch", payload, {"Content-Type": "application/json"})
+        headers = {"Content-Type": "application/json"}
+        secret = os.getenv("HEALTHGUARD_INGEST_KEY")
+        if secret is not None:
+            if not re.fullmatch("[a-f0-9]{64}", secret):
+                raise HTTPException(503)
+            headers["X-HealthGuard-Ingest-Key"] = secret
+        conn.request("POST", "/api/events/batch", payload, headers)
         response = conn.getresponse()
         if response.status in (400, 413, 429):
             raise HTTPException(response.status)

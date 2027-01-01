@@ -14,6 +14,7 @@ EVENT = {"platform": "web", "type": "performance", "name": "upload", "value": 1}
 
 @pytest.fixture
 def relay(monkeypatch):
+    monkeypatch.delenv("HEALTHGUARD_INGEST_KEY", raising=False)
     monkeypatch.setenv("HEALTHGUARD_ENABLED", "true")
     monkeypatch.setenv("HEALTHGUARD_APP_KEY", "web_test_server")
     monkeypatch.setenv("HEALTHGUARD_SITE_ORIGIN", ORIGIN)
@@ -124,3 +125,19 @@ def test_limit_ignores_untrusted_proxy_headers(relay):
     assert factory.call_count == 30
     assert "retry-after" in response.headers
     assert client.get("/api/health").status_code == 200
+
+
+def test_ingest_key_never_exposed_or_taken_from_client(relay, monkeypatch):
+    client, factory = relay
+    secret = "a" * 64
+    monkeypatch.setenv("HEALTHGUARD_INGEST_KEY", secret)
+    for path in ("/", "/api/monitoring-config.js", "/monitoring-v1.js"):
+        assert secret not in client.get(path).text
+    result = client.post(BATCH_PATH, headers={"X-HealthGuard-Ingest-Key": "wrong"},
+                         json={"events": [EVENT]})
+    assert result.status_code == 202 and secret not in result.text
+    _, _, body, headers = factory.return_value.request.call_args.args
+    assert headers["X-HealthGuard-Ingest-Key"] == secret and secret.encode() not in body
+    monkeypatch.setenv("HEALTHGUARD_INGEST_KEY", "bad")
+    assert client.post(BATCH_PATH, json={"events": [EVENT]}).status_code == 503
+    assert factory.return_value.request.call_count == 1

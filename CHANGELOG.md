@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.3.8] - 2027-01-01
+
+- Support an optional, independent ingestion credential on the server-to-server hop. The client cannot select or read it.
+
 ## [1.3.7] - 2027-01-01
 
 ### Changed
