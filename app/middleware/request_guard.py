@@ -128,6 +128,8 @@ class RequestGuardMiddleware:
 
     @staticmethod
     def _request_limit(path: str) -> int:
+        if path.rstrip("/") == "/api/ink-samples":
+            return 6
         if path == "/api/preprocess":
             return RATE_LIMIT_PREPROCESS_REQUESTS_PER_WINDOW
         if path == "/api/generate":

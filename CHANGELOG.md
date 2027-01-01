@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.3.6] - 2027-01-01
+
+### Added
+
+- Optional grouped diagnostics for missing ink and a separate, per-image consent flow. Both features default to off.
+- Private, metadata-stripped sample storage with a seven-day limit, bounded capacity, automatic cleanup and a local four-mode comparison tool.
+- Updated upload guidance and privacy disclosures. Retrying or declining feedback keeps normal processing available.
+
 ## [1.3.5] - 2026-12-31
 
 ### Fixed

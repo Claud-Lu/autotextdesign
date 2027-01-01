@@ -29,7 +29,7 @@ const imageUpload = (() => {
         return { blob: file, transport: 'identity' };
     }
 
-    function request(endpoint, form, update, attempt, transport) {
+    function request(endpoint, form, update, attempt, transport, job) {
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
             xhr.open('POST', endpoint);
@@ -71,6 +71,10 @@ const imageUpload = (() => {
                 const temporary = [0, 408, 502, 504, 524].includes(xhr.status);
                 const fallback = temporary ? '图片传输超时或网络中断' : '图片处理失败';
                 const error = new Error(xhr.response?.detail || fallback);
+                // Keep the receipt on the transient job, out of error reports.
+                if (xhr.status === 400 && error.message === '未检测到有效墨迹') {
+                    job.inkReceipt = xhr.getResponseHeader('X-Ink-Receipt');
+                }
                 error.status = xhr.status;
                 error.retryable = temporary;
                 reject(error);
@@ -91,14 +95,14 @@ const imageUpload = (() => {
         form.append('strategy', job.strategy);
         form.append('transport', transport);
         try {
-            return await request(endpoint, form, update, 1, transport);
+            return await request(endpoint, form, update, 1, transport, job);
         } catch (error) {
             // This endpoint is stateless. Only retry a transient failure, never invalid artwork.
             if (!error.retryable) throw error;
             slowUntil = Date.now() + 60000;
             update('retry', 0);
             await new Promise(resolve => setTimeout(resolve, 1500));
-            return request(endpoint, form, update, 2, transport);
+            return request(endpoint, form, update, 2, transport, job);
         }
     }
 

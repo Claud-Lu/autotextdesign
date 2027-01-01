@@ -79,3 +79,23 @@ test('missing ink has specific help and a gentler retry after strong denoising',
     assert.equal(failureHelp({retryable: true}).retry, true);
     assert.doesNotMatch(failureHelp(new Error('PRIVATE')).reason, /PRIVATE/);
 });
+
+test('ink receipt stays on the unsaved job and is not attached to telemetry errors',async()=>{
+    class Request {
+        upload = {};
+        open() {}
+        getResponseHeader(key) { return key === 'X-Ink-Receipt' ? 'local-receipt' : null; }
+        send() {
+            this.status = 400;
+            this.response = {detail:'未检测到有效墨迹'};
+            this.onloadend();
+        }
+    }
+    const job = {file:new Blob(['tiny']), strategy:'auto'};
+    const client = uploader({XMLHttpRequest:Request});
+    await assert.rejects(client.send('/api/preprocess',job,()=>{}),error=>{
+        assert(!JSON.stringify(error).includes('local-receipt'));
+        return true;
+    });
+    assert.equal(job.inkReceipt,'local-receipt');
+});

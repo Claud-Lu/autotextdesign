@@ -1,6 +1,9 @@
 """FastAPI 主应用入口"""
+
+import asyncio
 import json
 import os
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, Response
@@ -8,16 +11,31 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Message, Receive, Scope, Send
 
+from app import feedback
 from app.api.routes import font, preprocess
 from app.config import APP_VERSION
 from app.middleware.request_guard import RequestGuardMiddleware
 from app.telemetry import telemetry_config, telemetry_head, telemetry_status
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(feedback.janitor()) if feedback.directory() else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
 
 # 创建 FastAPI 应用
 app = FastAPI(
     title="书法字体制作器",
     description="将手写字体转换为可使用的 TTF 字体文件",
     version=APP_VERSION,
+    lifespan=lifespan,
 )
 
 # Web 与 API 同源，不开放跨域；中间件负责体积、频率和安全响应头。
@@ -106,6 +124,28 @@ async def home_page():
     html = (static_dir / "index.html").read_text(encoding="utf-8")
     html = html.replace("<!-- deployment-telemetry -->", telemetry_head(settings))
     html = html.replace("当前网站未启用错误监控或访问统计。", telemetry_status(settings))
+    notices = []
+    if feedback.enabled("STATS"):
+        notices.append(
+            "未识别到墨迹时，本站自动汇总尺寸、透明度、对比度、前景比例区间、处理模式和失败环节。"
+            "仅保留近 7 天分组计数，不附图片、文件名或访客标识。"
+        )
+    if feedback.enabled("SAMPLES"):
+        notices.append(
+            "仅在你单独确认提交问题样本后，本站才会额外保存该张图片"
+            "去除文件名和元数据后的副本及处理模式、失败环节，供维护者排查和改进识别。"
+            "7 天内自动删除。请勿提交签名、隐私或无权分享的作品。拒绝不影响使用。"
+        )
+    html = html.replace("<!-- ink-notices -->", "".join("<p>" + note + "</p>" for note in notices))
+    html = html.replace(
+        "<!-- ink-summary -->",
+        '<p class="ink-summary"><a href="#privacy-notice">墨迹诊断与隐私说明</a> · '
+        + ("已启用失败特征分组统计。" if feedback.enabled("STATS") else "")
+        + ("问题样本仅在你单独确认后保存 7 天。" if feedback.enabled("SAMPLES") else "")
+        + "</p>"
+        if notices
+        else "",
+    )
     return HTMLResponse(html, headers={"Cache-Control": "private, no-store, no-transform"})
 
 

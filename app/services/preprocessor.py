@@ -23,6 +23,13 @@ from app.config import (
 from app.services.contour_fitter import smooth_contour
 
 
+class NoInkError(ValueError):
+    """Stable diagnostic category without any image content."""
+    def __init__(self, stage: str):
+        super().__init__("未检测到有效墨迹")
+        self.stage = stage
+
+
 def _recover_strokes(ink: Image.Image, *, alpha_mask: bool = False) -> np.ndarray:
     """Recover coherent strokes lost to opening, using the pre-autocontrast intensities."""
     pixels = np.asarray(ink)
@@ -34,15 +41,15 @@ def _recover_strokes(ink: Image.Image, *, alpha_mask: bool = False) -> np.ndarra
     if alpha_mask and mask.mean() > 0.2:
         border = np.concatenate((mask[0], mask[-1], mask[:, 0], mask[:, -1]))
         if border.mean() > 0.1:
-            raise ValueError("未检测到有效墨迹")
+            raise NoInkError("opaque_border")
     if not mask.any() or mask.mean() > (0.8 if alpha_mask else 0.2):
-        raise ValueError("未检测到有效墨迹")
+        raise NoInkError("no_contrast" if not mask.any() else "dense_background")
 
     # A diagonal one-pixel line is connected. Reject isolated specks and noisy scans
     # before computing component slices. Keep the original mask at this stage.
     labels, count = ndi.label(mask, structure=np.ones((3, 3), dtype=bool))
     if count > 2048:
-        raise ValueError("未检测到有效墨迹")
+        raise NoInkError("fragmented")
     min_span = max(12, min(mask.shape) // 30)
     keep = np.zeros(count + 1, dtype=bool)
     for index, (rows, cols) in enumerate(ndi.find_objects(labels), 1):
@@ -89,7 +96,7 @@ def preprocess_single_char(
     if "A" in image.getbands() or "transparency" in image.info:
         alpha = image.convert("RGBA").getchannel("A")
         if not alpha.getbbox():
-            raise ValueError("未检测到有效墨迹")
+            raise NoInkError("transparent")
         if alpha.getextrema()[0] == 255:
             alpha = None
 
@@ -212,7 +219,7 @@ def preprocess_single_char(
     cols = np.any(binary, axis=0)
 
     if not np.any(rows) or not np.any(cols):
-        raise ValueError("未检测到有效墨迹")
+        raise NoInkError("empty_after_filter")
 
     y0, y1 = np.where(rows)[0][[0, -1]]
     x0, x1 = np.where(cols)[0][[0, -1]]
@@ -259,7 +266,7 @@ def preprocess_single_char(
         raster[ys * GLYPH_SIZE // size, xs * GLYPH_SIZE // size] = True
         raster = ndi.binary_dilation(raster, structure=morphology.disk(1))
         if not smooth_contour(raster).any():
-            raise ValueError("未检测到有效墨迹")
+            raise NoInkError("lost_after_smoothing")
         image = Image.fromarray(raster.astype(np.uint8) * 255)
 
     # 反转回来（背景白，墨迹黑）

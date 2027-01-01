@@ -1,17 +1,20 @@
 """图片预处理 API 路由"""
+
 import base64
 import io
 import logging
+import sqlite3
 import zlib
 from time import perf_counter
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 
+from app import feedback
 from app.api.limits import processing_slot, read_upload_limited
 from app.config import MAX_IMAGE_UPLOAD_BYTES
-from app.services.preprocessor import preprocess_single_char
+from app.services.preprocessor import NoInkError, preprocess_single_char
 
 router = APIRouter(prefix="/api", tags=["preprocess"])
 logger = logging.getLogger(__name__)
@@ -43,7 +46,18 @@ def _unpack(data: bytes) -> bytes:
 def _process(data: bytes, strategy: str, transport: str) -> str:
     if transport == "gzip":
         data = _unpack(data)
-    processed = preprocess_single_char(data, strategy)
+    try:
+        processed = preprocess_single_char(data, strategy)
+    except NoInkError as exc:
+        # Optional diagnostics must never change the normal error or retry flow.
+        headers = {"Cache-Control": "no-store"}
+        try:
+            token = feedback.on_failure(data, strategy, exc.stage)
+            if token:
+                headers["X-Ink-Receipt"] = token
+        except Exception:
+            logger.warning("Optional feedback unavailable")
+        raise HTTPException(400, detail=str(exc), headers=headers) from exc
     buf = io.BytesIO()
     processed.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode("ascii")
@@ -84,7 +98,9 @@ async def preprocess_image(
 
         try:
             encoded = await run_in_threadpool(_process, image_bytes, selected_strategy, transport)
-        except HTTPException:
+        except HTTPException as exc:
+            if isinstance(exc.__cause__, NoInkError):
+                exc.headers = {**(exc.headers or {}), "Server-Timing": timing()}
             raise
         except ValueError as exc:
             raise HTTPException(
@@ -100,3 +116,34 @@ async def preprocess_image(
 
     response.headers["Server-Timing"] = timing()
     return {"image_base64": encoded}
+
+
+@router.post("/ink-samples", include_in_schema=False)
+async def upload_sample(request: Request) -> Response:
+    """One explicit, same-origin submission. Never persist the request or its headers."""
+    if not feedback.enabled("SAMPLES"):
+        raise HTTPException(404)
+    if (
+        request.headers.get("X-Ink-Consent") != "ink-v1"
+        or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+        or request.headers.get("content-type") != "application/octet-stream"
+    ):
+        raise HTTPException(403)
+    token = request.headers.get("X-Ink-Receipt", "")
+    if not 100 <= len(token) <= 200:
+        raise HTTPException(403)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_IMAGE_UPLOAD_BYTES:
+            raise HTTPException(413)
+        body.extend(chunk)
+    try:
+        async with processing_slot():
+            created = await run_in_threadpool(feedback.submit, bytes(body), token)
+    except PermissionError as exc:
+        raise HTTPException(403, detail="提交凭证无效或已过期") from exc
+    except ValueError as exc:
+        raise HTTPException(422, detail="暂不支持保存此样本") from exc
+    except (OSError, sqlite3.Error, OverflowError) as exc:
+        raise HTTPException(503, detail="暂时无法接收样本") from exc
+    return Response(status_code=201 if created else 200, headers={"Cache-Control": "no-store"})

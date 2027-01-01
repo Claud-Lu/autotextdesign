@@ -66,3 +66,6 @@ node_modules/
 
 # Local agent instructions
 /AGENTS.md
+
+# Never stage the optional local feedback store.
+**/ink.sqlite3*
